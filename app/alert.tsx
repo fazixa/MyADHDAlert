@@ -9,10 +9,23 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getReminderById } from '@/lib/storage';
+import { cancelAllAlerts } from '@/lib/notifications';
 
 export default function AlertScreen() {
-  const { title, note } = useLocalSearchParams<{ title: string; note: string }>();
+  const { title, note, reminderId } = useLocalSearchParams<{ title: string; note: string; reminderId: string }>();
   const router = useRouter();
+
+  async function handleDismiss() {
+    // Cancel all pending follow-up notifications so they stop firing
+    if (reminderId) {
+      const reminder = await getReminderById(reminderId);
+      if (reminder) {
+        await cancelAllAlerts(reminder.notificationId, reminder.followUpIds ?? []);
+      }
+    }
+    router.back();
+  }
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const flashAnim = useRef(new Animated.Value(1)).current;
 
@@ -59,7 +72,7 @@ export default function AlertScreen() {
 
         <Pressable
           style={({ pressed }) => [styles.dismissBtn, pressed && styles.dismissBtnPressed]}
-          onPress={() => router.back()}>
+          onPress={handleDismiss}>
           <Text style={styles.dismissBtnText}>I&apos;M ON IT ✓</Text>
         </Pressable>
       </SafeAreaView>

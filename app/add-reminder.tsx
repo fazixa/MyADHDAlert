@@ -37,13 +37,14 @@ export default function AddReminderScreen() {
     }
 
     const id = Date.now().toString();
-    const notificationId = await scheduleAlert(title.trim(), note.trim(), date, id);
+    const { notificationId, followUpIds } = await scheduleAlert(title.trim(), note.trim(), date, id);
     await addReminder({
       id,
       title: title.trim(),
       note: note.trim(),
       scheduledTime: date.getTime(),
       notificationId,
+      followUpIds,
     });
 
     router.back();

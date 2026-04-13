@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import * as Notifications from 'expo-notifications';
+import { cancelAllAlerts } from '@/lib/notifications';
 import { deleteReminder, getReminders, Reminder } from '@/lib/storage';
 
 function formatDate(timestamp: number): string {
@@ -75,8 +75,8 @@ export default function RemindersScreen() {
 
   async function handleDelete(id: string) {
     const reminder = reminders.find(r => r.id === id);
-    if (reminder?.notificationId) {
-      await Notifications.cancelScheduledNotificationAsync(reminder.notificationId);
+    if (reminder) {
+      await cancelAllAlerts(reminder.notificationId, reminder.followUpIds ?? []);
     }
     await deleteReminder(id);
     await loadReminders();

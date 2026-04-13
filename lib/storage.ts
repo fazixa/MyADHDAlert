@@ -8,6 +8,7 @@ export interface Reminder {
   note: string;
   scheduledTime: number; // ms timestamp
   notificationId: string;
+  followUpIds: string[]; // repeat notifications until dismissed
 }
 
 export async function getReminders(): Promise<Reminder[]> {
@@ -31,4 +32,9 @@ export async function addReminder(reminder: Reminder): Promise<void> {
 export async function deleteReminder(id: string): Promise<void> {
   const list = await getReminders();
   await saveReminders(list.filter(r => r.id !== id));
+}
+
+export async function getReminderById(id: string): Promise<Reminder | undefined> {
+  const list = await getReminders();
+  return list.find(r => r.id === id);
 }
