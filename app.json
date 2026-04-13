@@ -13,7 +13,6 @@
       "bundleIdentifier": "com.fae.myadhdalert",
       "infoPlist": {
         "UIBackgroundModes": [
-          "voip",
           "fetch",
           "remote-notification"
         ],

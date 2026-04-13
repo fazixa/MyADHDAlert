@@ -1,5 +1,4 @@
 import * as Notifications from 'expo-notifications';
-import { BACKGROUND_NOTIFICATION_TASK } from './background-notification';
 
 export async function requestPermissions(): Promise<boolean> {
   const { status } = await Notifications.requestPermissionsAsync({
@@ -7,18 +6,10 @@ export async function requestPermissions(): Promise<boolean> {
       allowAlert: true,
       allowBadge: true,
       allowSound: true,
-      allowCriticalAlerts: true,
+      allowCriticalAlerts: true, // bypasses silent mode + Do Not Disturb
     },
   });
   return status === 'granted';
-}
-
-export async function registerBackgroundTask(): Promise<void> {
-  try {
-    await Notifications.registerTaskAsync(BACKGROUND_NOTIFICATION_TASK);
-  } catch (e) {
-    console.warn('[Notifications] Background task registration failed:', e);
-  }
 }
 
 export async function scheduleAlert(
