@@ -1,98 +1,241 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { deleteReminder, getReminders, Reminder } from '@/lib/storage';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+function formatDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
 
-export default function HomeScreen() {
+function ReminderCard({
+  reminder,
+  onDelete,
+}: {
+  reminder: Reminder;
+  onDelete: (id: string) => void;
+}) {
+  const isPast = reminder.scheduledTime < Date.now();
+
+  function confirmDelete() {
+    Alert.alert('Delete Alert', `Delete "${reminder.title}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => onDelete(reminder.id) },
+    ]);
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={[styles.card, isPast && styles.cardPast]}>
+      <View style={styles.cardContent}>
+        <Text style={[styles.cardTitle, isPast && styles.cardTitlePast]} numberOfLines={2}>
+          {reminder.title}
+        </Text>
+        <Text style={[styles.cardTime, isPast && styles.cardTimePast]}>
+          {isPast ? '⏰ ' : '🔔 '}
+          {formatDate(reminder.scheduledTime)}
+        </Text>
+        {reminder.note ? (
+          <Text style={styles.cardNote} numberOfLines={2}>
+            {reminder.note}
+          </Text>
+        ) : null}
+      </View>
+      <Pressable style={styles.deleteBtn} onPress={confirmDelete} hitSlop={12}>
+        <Text style={styles.deleteBtnText}>✕</Text>
+      </Pressable>
+    </View>
+  );
+}
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+export default function RemindersScreen() {
+  const router = useRouter();
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+
+  const loadReminders = useCallback(async () => {
+    const list = await getReminders();
+    list.sort((a, b) => a.scheduledTime - b.scheduledTime);
+    setReminders(list);
+  }, []);
+
+  useFocusEffect(useCallback(() => { loadReminders(); }, [loadReminders]));
+
+  async function handleDelete(id: string) {
+    const reminder = reminders.find(r => r.id === id);
+    if (reminder?.notificationId) {
+      await Notifications.cancelScheduledNotificationAsync(reminder.notificationId);
+    }
+    await deleteReminder(id);
+    await loadReminders();
+  }
+
+  const upcoming = reminders.filter(r => r.scheduledTime >= Date.now());
+  const past = reminders.filter(r => r.scheduledTime < Date.now());
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>My Alerts</Text>
+        <Pressable style={styles.addBtn} onPress={() => router.push('/add-reminder')}>
+          <Text style={styles.addBtnText}>+ New</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={reminders.length === 0 ? styles.emptyScroll : styles.list}>
+        {reminders.length === 0 && (
+          <View style={styles.empty}>
+            <Text style={styles.emptyIcon}>🔕</Text>
+            <Text style={styles.emptyText}>No alerts set</Text>
+            <Text style={styles.emptySubtext}>Tap &quot;+ New&quot; to create your first alert</Text>
+          </View>
+        )}
+
+        {upcoming.length > 0 && (
+          <>
+            {past.length > 0 && <Text style={styles.sectionLabel}>Upcoming</Text>}
+            {upcoming.map(r => (
+              <ReminderCard key={r.id} reminder={r} onDelete={handleDelete} />
+            ))}
+          </>
+        )}
+
+        {past.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Past</Text>
+            {past.map(r => (
+              <ReminderCard key={r.id} reminder={r} onDelete={handleDelete} />
+            ))}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: '#0a0a0a',
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#222',
   },
-  stepContainer: {
-    gap: 8,
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  addBtn: {
+    backgroundColor: '#CC0000',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  addBtnText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  list: {
+    padding: 16,
+  },
+  emptyScroll: {
+    flex: 1,
+  },
+  sectionLabel: {
+    color: '#555',
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 8,
+    marginTop: 8,
+  },
+  card: {
+    backgroundColor: '#181818',
+    borderRadius: 14,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    borderLeftWidth: 4,
+    borderLeftColor: '#CC0000',
+  },
+  cardPast: {
+    borderLeftColor: '#333',
+    opacity: 0.5,
+  },
+  cardContent: {
+    flex: 1,
+  },
+  cardTitle: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '600',
+    marginBottom: 5,
+  },
+  cardTitlePast: {
+    color: '#777',
+  },
+  cardTime: {
+    color: '#CC0000',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  cardTimePast: {
+    color: '#444',
+  },
+  cardNote: {
+    color: '#555',
+    fontSize: 13,
+    marginTop: 5,
+  },
+  deleteBtn: {
+    paddingLeft: 12,
+  },
+  deleteBtnText: {
+    color: '#444',
+    fontSize: 18,
+  },
+  empty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 100,
+  },
+  emptyIcon: {
+    fontSize: 72,
+    marginBottom: 20,
+  },
+  emptyText: {
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: '700',
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  emptySubtext: {
+    color: '#555',
+    fontSize: 15,
+    textAlign: 'center',
+    paddingHorizontal: 40,
   },
 });
